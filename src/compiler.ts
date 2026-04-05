@@ -165,8 +165,20 @@ export async function compileRust(
 			percent = 100;
 		} else if (stage !== 'retry') {
 			const [startPercent, endPercent] = PROGRESS_STAGE_RANGES[stage];
-			percent =
-				startPercent + ((endPercent - startPercent) * safeCompleted) / safeTotal;
+			if (
+				payload.bytesCompleted !== undefined &&
+				payload.bytesTotal !== undefined &&
+				payload.bytesTotal > 0
+			) {
+				percent =
+					startPercent +
+					((endPercent - startPercent) *
+						Math.max(0, Math.min(payload.bytesCompleted, payload.bytesTotal))) /
+						payload.bytesTotal;
+			} else {
+				percent =
+					startPercent + ((endPercent - startPercent) * safeCompleted) / safeTotal;
+			}
 			percent = Math.min(99, Math.max(lastProgressPercent, percent));
 		}
 		lastProgressPercent = percent;

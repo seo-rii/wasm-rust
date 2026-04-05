@@ -1,8 +1,58 @@
+export interface RuntimeAssetDownloadProgress {
+	loaded: number;
+	total?: number;
+}
+
+async function readResponseBytes(
+	response: Response,
+	onProgress?: (progress: RuntimeAssetDownloadProgress) => void
+) {
+	const contentLength = response.headers.get('content-length');
+	const total = contentLength ? Number(contentLength) : undefined;
+	if (!response.body) {
+		const bytes = new Uint8Array(await response.arrayBuffer());
+		onProgress?.({ loaded: bytes.byteLength, total: total ?? bytes.byteLength });
+		return bytes;
+	}
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let loaded = 0;
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) {
+			break;
+		}
+		if (!value) {
+			continue;
+		}
+		chunks.push(value);
+		loaded += value.byteLength;
+		onProgress?.({
+			loaded,
+			...(total !== undefined ? { total } : {})
+		});
+	}
+	if (chunks.length === 1) {
+		return chunks[0]!;
+	}
+	const bytes = new Uint8Array(loaded);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	if (loaded === 0) {
+		onProgress?.({ loaded: 0, total: total ?? 0 });
+	}
+	return bytes;
+}
+
 export async function fetchRuntimeAssetBytes(
 	assetUrl: string | URL,
 	assetLabel: string,
 	fetchImpl: typeof fetch = fetch,
-	allowCompressedFallback = true
+	allowCompressedFallback = true,
+	onProgress?: (progress: RuntimeAssetDownloadProgress) => void
 ) {
 	const resolvedAssetUrl = assetUrl.toString();
 	const resolvedAssetUrlObject = new URL(resolvedAssetUrl);
@@ -14,7 +64,7 @@ export async function fetchRuntimeAssetBytes(
 			`failed to fetch ${assetLabel} from ${resolvedAssetUrl}: ${error instanceof Error ? error.message : String(error)}. This usually means the browser loaded a stale wasm-rust bundle or blocked a nested runtime asset request; hard refresh and resync the runtime assets.`
 		);
 	}
-	const assetBytes = new Uint8Array(await response.arrayBuffer());
+	const assetBytes = await readResponseBytes(response, onProgress);
 	const assetPreview = new TextDecoder()
 		.decode(assetBytes.slice(0, 128))
 		.replace(/^\uFEFF/, '')
@@ -37,7 +87,8 @@ export async function fetchRuntimeAssetBytes(
 				compressedAssetUrl,
 				assetLabel,
 				fetchImpl,
-				false
+				false,
+				onProgress
 			);
 		} catch {}
 	}
@@ -63,8 +114,9 @@ export async function fetchRuntimeAssetBytes(
 		);
 	}
 	try {
+		const assetBuffer = new Uint8Array(assetBytes).buffer;
 		const decompressedResponse = new Response(
-			new Blob([assetBytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+			new Blob([assetBuffer]).stream().pipeThrough(new DecompressionStream('gzip'))
 		);
 		return new Uint8Array(await decompressedResponse.arrayBuffer());
 	} catch (error) {
@@ -77,9 +129,12 @@ export async function fetchRuntimeAssetBytes(
 export async function fetchRuntimeAssetJson<T>(
 	assetUrl: string | URL,
 	assetLabel: string,
-	fetchImpl: typeof fetch = fetch
+	fetchImpl: typeof fetch = fetch,
+	onProgress?: (progress: RuntimeAssetDownloadProgress) => void
 ): Promise<T> {
 	return JSON.parse(
-		new TextDecoder().decode(await fetchRuntimeAssetBytes(assetUrl, assetLabel, fetchImpl))
+		new TextDecoder().decode(
+			await fetchRuntimeAssetBytes(assetUrl, assetLabel, fetchImpl, true, onProgress)
+		)
 	) as T;
 }

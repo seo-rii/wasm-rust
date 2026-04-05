@@ -26,6 +26,8 @@ describe('runtime pack', () => {
 			}
 		]);
 		const parsedIndex = parseRuntimePackIndex(index);
+		const progressEvents: Array<{ loaded: number; total?: number }> = [];
+		const gzippedPackBytes = gzipSync(packBytes);
 
 		expect(parsedIndex.fileCount).toBe(2);
 		expect(parsedIndex.entries.map((entry) => entry.runtimePath)).toEqual([
@@ -50,13 +52,24 @@ describe('runtime pack', () => {
 						}
 					});
 				}
-				return new Response(gzipSync(packBytes), {
-					status: 200,
-					headers: {
-						'content-type': 'application/gzip'
+				return new Response(
+					new ReadableStream({
+						start(controller) {
+							controller.enqueue(gzippedPackBytes.slice(0, 3));
+							controller.enqueue(gzippedPackBytes.slice(3));
+							controller.close();
+						}
+					}),
+					{
+						status: 200,
+						headers: {
+							'content-length': String(gzippedPackBytes.byteLength),
+							'content-type': 'application/gzip'
+						}
 					}
-				});
-			}
+				);
+			},
+			(progress) => progressEvents.push(progress)
 		);
 
 		expect(
@@ -74,6 +87,8 @@ describe('runtime pack', () => {
 				bytes: [0x00, 0x61, 0x73, 0x6d]
 			}
 		]);
+		expect(progressEvents.map((event) => event.loaded)).toEqual([3, gzippedPackBytes.byteLength]);
+		expect(progressEvents.at(-1)?.total).toBe(gzippedPackBytes.byteLength);
 	});
 
 	it('rejects malformed runtime pack indexes', () => {

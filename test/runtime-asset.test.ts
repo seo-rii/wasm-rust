@@ -68,4 +68,38 @@ describe('runtime asset fetch fallback', () => {
 			)
 		).resolves.toEqual(new Uint8Array([0x00, 0x61, 0x73, 0x6d]));
 	});
+
+	it('streams byte progress while reading an asset response body', async () => {
+		const progressEvents: Array<{ loaded: number; total?: number }> = [];
+		const bytes = new Uint8Array([1, 2, 3, 4, 5, 6]);
+		const response = new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(bytes.slice(0, 2));
+					controller.enqueue(bytes.slice(2, 5));
+					controller.enqueue(bytes.slice(5));
+					controller.close();
+				}
+			}),
+			{
+				status: 200,
+				headers: {
+					'content-length': String(bytes.byteLength)
+				}
+			}
+		);
+
+		await expect(
+			fetchRuntimeAssetBytes(
+				'https://example.test/runtime/data.bin',
+				'data.bin',
+				async () => response,
+				false,
+				(progress) => progressEvents.push(progress)
+			)
+		).resolves.toEqual(bytes);
+
+		expect(progressEvents.map((event) => event.loaded)).toEqual([2, 5, 6]);
+		expect(progressEvents.at(-1)?.total).toBe(bytes.byteLength);
+	});
 });

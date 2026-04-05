@@ -19,6 +19,8 @@ export interface LinkBitcodeWithLlvmWasmOptions {
 		completed: number;
 		total: number;
 		message?: string;
+		bytesCompleted?: number;
+		bytesTotal?: number;
 	}) => void;
 	fetchImpl?: typeof fetch;
 	importRuntimeModule?: <T>(assetUrl: string) => Promise<T>;
@@ -74,6 +76,23 @@ export async function linkBitcodeWithLlvmWasm(
 	const fetchImpl = options.fetchImpl || fetch;
 	const componentizeCoreWasm =
 		options.componentizeCoreWasm || componentizeCoreWasmToPreview2Component;
+	const emitProgress = (
+		stage: 'link' | 'componentize',
+		completed: number,
+		total: number,
+		message?: string,
+		bytesCompleted?: number,
+		bytesTotal?: number
+	) => {
+		options.onProgress?.({
+			stage,
+			completed,
+			total,
+			...(message !== undefined ? { message } : {}),
+			...(bytesCompleted !== undefined ? { bytesCompleted } : {}),
+			...(bytesTotal !== undefined ? { bytesTotal } : {})
+		});
+	};
 	const llcWasmAsset = target.compile.llvm.llcWasm || 'llvm/llc.wasm';
 	const llcWasmUrl = resolveRuntimeAssetUrl(runtimeBaseUrl, llcWasmAsset);
 	let cachedLlcWasm = linkAssetCache.get(llcWasmUrl);
@@ -81,7 +100,17 @@ export async function linkBitcodeWithLlvmWasm(
 		cachedLlcWasm = fetchRuntimeAssetBytes(
 			llcWasmUrl,
 			`wasm-rust llvm asset ${llcWasmAsset}`,
-			fetchImpl
+			fetchImpl,
+			true,
+			(progress) =>
+				emitProgress(
+					'link',
+					0,
+					2,
+					'running llvm-wasm code generation',
+					progress.loaded,
+					progress.total
+				)
 		);
 		linkAssetCache.set(llcWasmUrl, cachedLlcWasm);
 		cachedLlcWasm.catch(() => {
@@ -90,12 +119,7 @@ export async function linkBitcodeWithLlvmWasm(
 			}
 		});
 	}
-	options.onProgress?.({
-		stage: 'link',
-		completed: 0,
-		total: 2,
-		message: 'running llvm-wasm code generation'
-	});
+	emitProgress('link', 0, 2, 'running llvm-wasm code generation');
 	const { default: Llc } = await loadRuntimeModule<{
 		default: (options: {
 			locateFile(file: string): string;
@@ -135,7 +159,17 @@ export async function linkBitcodeWithLlvmWasm(
 		cachedLldWasm = fetchRuntimeAssetBytes(
 			lldWasmUrl,
 			`wasm-rust llvm asset ${lldWasmAsset}`,
-			fetchImpl
+			fetchImpl,
+			true,
+			(progress) =>
+				emitProgress(
+					'link',
+					0,
+					2,
+					'running llvm-wasm link',
+					progress.loaded,
+					progress.total
+				)
 		);
 		linkAssetCache.set(lldWasmUrl, cachedLldWasm);
 		cachedLldWasm.catch(() => {
@@ -151,7 +185,17 @@ export async function linkBitcodeWithLlvmWasm(
 		cachedLldData = fetchRuntimeAssetBytes(
 			lldDataUrl,
 			`wasm-rust llvm asset ${lldDataAsset}`,
-			fetchImpl
+			fetchImpl,
+			true,
+			(progress) =>
+				emitProgress(
+					'link',
+					0,
+					2,
+					'running llvm-wasm link',
+					progress.loaded,
+					progress.total
+				)
 		);
 		linkAssetCache.set(lldDataUrl, cachedLldData);
 		cachedLldData.catch(() => {
@@ -184,7 +228,16 @@ export async function linkBitcodeWithLlvmWasm(
 		packedLinkEntriesPromise = loadRuntimePackEntries(
 			runtimeBaseUrl,
 			target.compile.link.pack,
-			fetchImpl
+			fetchImpl,
+			(progress) =>
+				emitProgress(
+					'link',
+					0,
+					2,
+					'running llvm-wasm link',
+					progress.loaded,
+					progress.total
+				)
 		);
 	} else if (
 		target.compile.link.allocatorObjectRuntimePath &&
@@ -208,7 +261,17 @@ export async function linkBitcodeWithLlvmWasm(
 						cachedAsset = fetchRuntimeAssetBytes(
 							assetUrl,
 							`wasm-rust link asset ${assetPath}`,
-							fetchImpl
+							fetchImpl,
+							true,
+							(progress) =>
+								emitProgress(
+									'link',
+									0,
+									2,
+									'running llvm-wasm link',
+									progress.loaded,
+									progress.total
+								)
 						);
 						linkAssetCache.set(assetUrl, cachedAsset);
 						cachedAsset.catch(() => {
@@ -341,26 +404,23 @@ export async function linkBitcodeWithLlvmWasm(
 	}
 	try {
 		const coreWasm = lld.FS.readFile('/work/main.wasm');
-		options.onProgress?.({
-			stage: 'link',
-			completed: 2,
-			total: 2,
-			message: 'llvm-wasm link finished'
-		});
+		emitProgress('link', 2, 2, 'llvm-wasm link finished');
 		if (target.compile.kind === 'llvm-wasm+component-encoder') {
-			options.onProgress?.({
-				stage: 'componentize',
-				completed: 0,
-				total: 1,
-				message: 'encoding preview2 component'
-			});
-			const component = await componentizeCoreWasm(coreWasm, runtimeBaseUrl);
-			options.onProgress?.({
-				stage: 'componentize',
-				completed: 1,
-				total: 1,
-				message: 'preview2 component ready'
-			});
+			emitProgress('componentize', 0, 1, 'encoding preview2 component');
+			const component = await componentizeCoreWasm(
+				coreWasm,
+				runtimeBaseUrl,
+				(progress) =>
+					emitProgress(
+						'componentize',
+						0,
+						1,
+						'encoding preview2 component',
+						progress.loaded,
+						progress.total
+					)
+			);
+			emitProgress('componentize', 1, 1, 'preview2 component ready');
 			return {
 				wasm: component,
 				targetTriple: target.targetTriple,

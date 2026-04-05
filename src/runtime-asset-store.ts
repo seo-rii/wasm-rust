@@ -100,7 +100,8 @@ export function parseRuntimePackIndex(value: unknown): RuntimePackIndex {
 async function loadRuntimePackBytes(
 	runtimeBaseUrl: string | URL,
 	pack: RuntimeAssetPackReference,
-	fetchImpl: typeof fetch
+	fetchImpl: typeof fetch,
+	onProgress?: (progress: { loaded: number; total?: number }) => void
 ) {
 	const assetUrl = resolveVersionedAssetUrl(runtimeBaseUrl, pack.asset).toString();
 	let cachedBytes = runtimePackBytesCache.get(assetUrl);
@@ -108,7 +109,9 @@ async function loadRuntimePackBytes(
 		cachedBytes = fetchRuntimeAssetBytes(
 			assetUrl,
 			`wasm-rust runtime pack ${pack.asset}`,
-			fetchImpl
+			fetchImpl,
+			true,
+			onProgress
 		);
 		runtimePackBytesCache.set(assetUrl, cachedBytes);
 		cachedBytes.catch(() => {
@@ -146,11 +149,12 @@ async function loadRuntimePackIndex(
 export async function loadRuntimePackEntries(
 	runtimeBaseUrl: string | URL,
 	pack: RuntimeAssetPackReference,
-	fetchImpl: typeof fetch = fetch
+	fetchImpl: typeof fetch = fetch,
+	onProgress?: (progress: { loaded: number; total?: number }) => void
 ): Promise<RuntimePackAssetEntry[]> {
 	const [index, packBytes] = await Promise.all([
 		loadRuntimePackIndex(runtimeBaseUrl, pack, fetchImpl),
-		loadRuntimePackBytes(runtimeBaseUrl, pack, fetchImpl)
+		loadRuntimePackBytes(runtimeBaseUrl, pack, fetchImpl, onProgress)
 	]);
 	if (index.fileCount !== pack.fileCount) {
 		throw new Error(

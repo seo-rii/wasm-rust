@@ -33,7 +33,8 @@ async function importRuntimeModule<T>(runtimeBaseUrl: string, assetPath: string)
 
 export async function componentizeCoreWasmToPreview2Component(
 	coreWasm: Uint8Array,
-	runtimeBaseUrl: string
+	runtimeBaseUrl: string,
+	onProgress?: (progress: { loaded: number; total?: number }) => void
 ) {
 	const wasmToolsModule = await importRuntimeModule<{
 		$init: Promise<void>;
@@ -47,7 +48,10 @@ export async function componentizeCoreWasmToPreview2Component(
 	const adapterUrl = resolveRuntimeAssetUrl(runtimeBaseUrl, PREVIEW1_COMMAND_ADAPTER);
 	const adapterBytes = await fetchRuntimeAssetBytes(
 		adapterUrl,
-		'wasm-rust preview1 adapter'
+		'wasm-rust preview1 adapter',
+		fetch,
+		true,
+		onProgress
 	);
 	await wasmToolsModule.$init;
 	return wasmToolsModule.tools.componentNew(coreWasm, [['wasi_snapshot_preview1', adapterBytes]]);

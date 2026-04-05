@@ -105,11 +105,37 @@ describe('compileRust progress contract', () => {
 			{
 				loadManifest: async () => createRuntimeManifest(),
 				createWorker: () => worker,
-				linkBitcode: async () => ({
-					wasm: new Uint8Array([9, 8, 7]),
-					targetTriple: 'wasm32-wasip1',
-					format: 'core-wasm'
-				})
+				linkBitcode: async (_bitcode, _manifest, _target, _runtimeBaseUrl, options) => {
+					options?.onProgress?.({
+						stage: 'link',
+						completed: 0,
+						total: 2,
+						message: 'fetching llc.wasm',
+						bytesCompleted: 128,
+						bytesTotal: 1024
+					});
+					options?.onProgress?.({
+						stage: 'link',
+						completed: 0,
+						total: 2,
+						message: 'fetching llc.wasm',
+						bytesCompleted: 1024,
+						bytesTotal: 1024
+					});
+					options?.onProgress?.({
+						stage: 'componentize',
+						completed: 0,
+						total: 1,
+						message: 'encoding preview2 component',
+						bytesCompleted: 256,
+						bytesTotal: 512
+					});
+					return {
+						wasm: new Uint8Array([9, 8, 7]),
+						targetTriple: 'wasm32-wasip1',
+						format: 'core-wasm'
+					};
+				}
 			}
 		);
 
@@ -123,6 +149,7 @@ describe('compileRust progress contract', () => {
 			'rustc-main',
 			'await-bitcode',
 			'link',
+			'componentize',
 			'done'
 		]);
 		expect(progressEvents.at(-1)?.stage).toBe('done');
@@ -143,6 +170,21 @@ describe('compileRust progress contract', () => {
 				(event) => event.stage === 'await-bitcode' && event.completed === 0
 			)?.percent
 		).toBeLessThan(60);
+		expect(
+			progressEvents.find(
+				(event) => event.stage === 'link' && event.bytesCompleted === 128
+			)?.percent
+		).toBeGreaterThan(68);
+		expect(
+			progressEvents.find(
+				(event) => event.stage === 'link' && event.bytesCompleted === 128
+			)?.percent
+		).toBeLessThan(95);
+		expect(
+			progressEvents.find(
+				(event) => event.stage === 'componentize' && event.bytesCompleted === 256
+			)?.percent
+		).toBeGreaterThan(95);
 	});
 
 	it('keeps progress monotonic across retries and exposes the next attempt', async () => {

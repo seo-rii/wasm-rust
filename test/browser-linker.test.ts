@@ -119,6 +119,14 @@ describe('browser linker asset loading', () => {
 	it('prefetches link assets in parallel before writing them into lld', async () => {
 		const { manifest, target } = createNormalizedTarget();
 		const modules = createFakeLlvmModules();
+		const progressEvents: Array<{
+			stage: 'link' | 'componentize';
+			completed: number;
+			total: number;
+			message?: string;
+			bytesCompleted?: number;
+			bytesTotal?: number;
+		}> = [];
 		let releaseLlcCallMain: (() => void) | null = null;
 		modules.blockLlcCallMain(
 			new Promise<void>((resolve) => {
@@ -142,6 +150,7 @@ describe('browser linker asset loading', () => {
 			'https://example.test/runtime/',
 			{
 				importRuntimeModule: modules.importRuntimeModule,
+				onProgress: (progress) => progressEvents.push(progress),
 				fetchImpl: async (assetUrl) => {
 					requestedUrls.push(String(assetUrl));
 					if (
@@ -149,7 +158,22 @@ describe('browser linker asset loading', () => {
 						String(assetUrl).endsWith('/llvm/lld.wasm') ||
 						String(assetUrl).endsWith('/llvm/lld.data')
 					) {
-						return new Response(new Uint8Array([0x00, 0x61, 0x73, 0x6d]));
+						const bytes = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+						return new Response(
+							new ReadableStream({
+								start(controller) {
+									controller.enqueue(bytes.slice(0, 2));
+									controller.enqueue(bytes.slice(2));
+									controller.close();
+								}
+							}),
+							{
+								status: 200,
+								headers: {
+									'content-length': String(bytes.byteLength)
+								}
+							}
+						);
 					}
 					return await new Promise<Response>((resolve) => {
 						pendingResponses.set(String(assetUrl), resolve);
@@ -179,6 +203,12 @@ describe('browser linker asset loading', () => {
 				'/work/main.wasm'
 			])
 		);
+		expect(progressEvents.some((event) => event.bytesCompleted !== undefined)).toBe(true);
+		expect(
+			progressEvents.some(
+				(event) => event.stage === 'link' && event.bytesCompleted !== undefined && event.bytesCompleted < (event.bytesTotal || 0)
+			)
+		).toBe(true);
 	});
 
 	it('reuses cached runtime link assets across repeated linker runs', async () => {
