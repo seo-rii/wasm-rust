@@ -32,6 +32,8 @@ Current scope:
 - targets `wasm32-wasip1` and `wasm32-wasip2`
 - experimental `wasm32-wasip3` when the shipped runtime bundle was prepared from a patched custom
   toolchain
+- the default packaging target list still attempts `wasm32-wasip3`, but permissive packaging skips
+  it with a warning unless the patched sysroot and compatible `wasi-sdk` are actually present
 - no Cargo dependency resolution
 - cross-origin-isolated browser environment required
 
@@ -49,6 +51,8 @@ pnpm build
 without exporting `WASM_RUST_WASI_SDK_ROOT` manually.
 The default `rustc.wasm` and `llvm-wasm` cache roots also follow `$HOME/.cache/...` unless the
 matching `WASM_RUST_*` overrides are set.
+The default packaging target list also includes `wasm32-wasip3`, but permissive mode only keeps it
+in the emitted bundle when the patched toolchain inputs are available.
 
 Package the dual-target runtime bundle, including `wasm32-wasip2`:
 
@@ -253,6 +257,9 @@ pnpm run probe:browser-harness
   - canonical browser CI lane: `build + probe + browser vitest + browser playwright`
   - clean GitHub runners hydrate the latest release `dist/runtime` bundle first and let
     `prepare-runtime` reuse it when local toolchain caches are unavailable
+- `pnpm run test:ci:browser:clean-room`
+  - clean-room browser lane for CI: rebuilds only the JS bundle and validates it against a freshly
+    hydrated release runtime without enabling prebuilt-runtime fallback
 - `pnpm run validate:standalone-browser`
   - full repo-owned validation: `test:ci:fast` followed by `test:ci:browser`
 - `pnpm run serve:browser-harness`

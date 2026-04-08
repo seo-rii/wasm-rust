@@ -61,7 +61,7 @@ These are required for the browser path to work.
   - The standalone harness server sets COOP/COEP for this reason.
 - The packaged `rustc.wasm` memory import maximum must match the runtime manifest.
   - Current packaged values:
-    - initial pages: `8192`
+    - initial pages: `16384`
     - maximum pages: `65536`
 - The packaged `rustc.wasm` host must provide both:
   - callable `env` shims for current Rust/C++ imports such as
@@ -71,7 +71,10 @@ These are required for the browser path to work.
   - Current packaged compile timeout: `120000ms`
 - New bundles publish `dist/runtime/runtime-manifest.v3.json` first.
   - the runtime manifest points at per-target sysroot/link packs and compact sidecar indexes
-  - the compiler still falls back to older `v2` and legacy `v1` manifests when consuming an older bundle
+  - the compiler still falls back to older `v2` and legacy `v1` manifests only when the newer
+    manifest file is missing
+  - parse errors, fetch failures, or other non-missing `v3` load failures now surface immediately
+    instead of silently downgrading the bundle contract
 - The mirrored bitcode file must survive:
   - direct rename into `/work/<bitcode>`
   - rename through the root preopen
@@ -179,12 +182,17 @@ The browser retry path is now part of the consumer contract:
 - compile retries are visible as warnings when `compile({ log: true })` is enabled
 - recovered internal worker failures should not be forwarded into user-facing program output
 - a final `success: true` compile result is the only outcome the consumer should treat as decisive
+- `extendedTimeout: true` is the current public timeout knob
+  - the legacy `prepare: true` alias still works, but it only raises the compile timeout floor to
+    `120000ms`; it does not trigger a separate preparation step
 
 For consumer-side stdin behavior:
 
 - `wasm-rust` only produces the artifact
 - the artifact now includes `targetTriple` and `format`
 - line-based stdin vs EOF-based stdin depends on the consumer runtime and the Rust program
+- `stdin()` should return `null` to signal EOF
+- empty stdin chunks are rejected so the runtime cannot spin forever on repeated zero-byte reads
 - the linked `wasm-idle` route now uses a line-based Rust sample by default so Enter alone is enough
   for the built-in example, while still exposing explicit EOF for read-to-end programs
 
@@ -195,7 +203,7 @@ New runtime/build helpers:
 - `pnpm run prepare:runtime`
   - packages `rustc.wasm`, target sysroots, link assets, and `runtime-manifest.v3.json`
   - emitted bundles stay v3-first while the loader still falls back to `v2` and legacy `v1`
-    manifests for older bundles
+    manifests for older bundles only when the newer manifest file is absent
 - `pnpm run toolchain:build:custom`
   - env-driven wrapper for rebuilding the custom browser `rustc.wasm` toolchain
 - `pnpm run toolchain:prepare:wasip3-libc`
@@ -215,15 +223,21 @@ New runtime/build helpers:
 - `pnpm run prepare:runtime:wasip3`
   - packages a `wasm32-wasip1` + `wasm32-wasip2` + `wasm32-wasip3` runtime bundle by default and
     refuses to continue if the patched sysroot is missing
+  - plain `pnpm run prepare:runtime` also keeps `wasm32-wasip3` in the default target list, but
+    permissive packaging skips it with a warning when the patched prerequisites are unavailable
 
 Important env vars:
 
 - `WASM_RUST_RUNTIME_TARGET_TRIPLES`
-  - comma-separated targets to package; default is `wasm32-wasip1,wasm32-wasip2`
+  - comma-separated targets to package; default is `wasm32-wasip1,wasm32-wasip2,wasm32-wasip3`
 - `WASM_RUST_DEFAULT_TARGET_TRIPLE`
   - default compile target for v2 consumers; default is `wasm32-wasip1`
 - `WASM_RUST_ALLOW_MISSING_TARGETS`
   - defaults to permissive mode; missing non-default targets are skipped with a warning
+- `WASM_RUST_ALLOW_PREBUILT_RUNTIME_FALLBACK`
+  - opt-in compatibility escape hatch for CI/runtime hydration flows
+  - when enabled, `prepare-runtime.mjs` may reuse an already-published runtime bundle only if all
+    referenced manifest assets are present
 - `WASM_RUST_WASI_SDK_ROOT`
   - required for preview2 packaging
 - `WASM_RUST_WASIP3_LIBC_VERSION`

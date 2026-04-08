@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createRuntimeManifest, createRuntimeManifestV2, createRuntimeManifestV3 } from './helpers.js';
 import {
+	defaultRuntimeTargetTriples,
+	defaultRustcMemoryInitialPages,
 	distRoot as prepareRuntimeDistRoot,
 	isReusablePrebuiltRuntimeBundle,
 	llvmWasmRoot as prepareRuntimeLlvmWasmRoot,
@@ -244,6 +246,19 @@ describe('prepare-runtime defaults', () => {
 			await fs.rm(path.join(tempRuntimeRoot, missingAssetRelativePath));
 			expect(await isReusablePrebuiltRuntimeBundle(tempRuntimeRoot)).toBe(false);
 		}
+	});
+
+	it('keeps runtime default values documented in browser/compiler references', async () => {
+		const browserCompilerDoc = await fs.readFile(path.join(projectRoot, 'docs', 'browser-compiler.md'), 'utf8');
+		const environmentDoc = await fs.readFile(
+			path.join(projectRoot, 'docs', 'environment-variables.md'),
+			'utf8'
+		);
+		const targetTripleList = defaultRuntimeTargetTriples.join(',');
+
+		expect(browserCompilerDoc).toContain(`initial pages: \`${defaultRustcMemoryInitialPages}\``);
+		expect(browserCompilerDoc).toContain(`default is \`${targetTripleList}\``);
+		expect(environmentDoc).toContain(`default: \`${targetTripleList}\``);
 	});
 });
 

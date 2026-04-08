@@ -29,7 +29,7 @@ const result = await compiler.compile({
 	edition: '2024',
 	crateType: 'bin',
 	targetTriple: 'wasm32-wasip2',
-	prepare: true,
+	extendedTimeout: true,
 	log: true
 });
 
@@ -132,6 +132,9 @@ Important implications:
   - the browser console is no longer the only place to inspect retry and worker log lines
 - when `onProgress` is provided, progress bar state should come from that callback instead of
   parsing stdout/log text
+- `extendedTimeout: true` is the current public timeout knob
+  - the legacy `prepare: true` alias still works, but it only means "raise the compile timeout
+    floor to 120s"; it does not run a separate prewarm or preparation phase
 
 ## Stdin behavior
 
@@ -144,6 +147,12 @@ Two common cases:
   - pressing Enter should be enough
 - read-to-end programs using `read_to_string` or equivalent
   - the consumer should expose an EOF action such as `Ctrl+D` or a button
+
+Concrete callback contract:
+
+- `stdin()` should return `null` to signal EOF
+- `stdin()` should return a non-empty chunk for actual input
+- empty strings or empty buffers are rejected so the runtime does not spin forever waiting for more data
 
 `wasm-idle` now documents both behaviors and uses a line-based Rust sample by default.
 

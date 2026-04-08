@@ -28,6 +28,9 @@ const preview2ShimRoot = path.join(
 const jcoRoot = path.join(projectRoot, 'node_modules', '@bytecodealliance', 'jco');
 const cacheRoot = path.join(os.homedir(), '.cache');
 const defaultRustcCacheRoot = path.join(cacheRoot, 'wasm-rust-real-rustc-20260317', 'rust');
+const defaultRuntimeTargetTriples = ['wasm32-wasip1', 'wasm32-wasip2', 'wasm32-wasip3'];
+const defaultRustcMemoryInitialPages = 16384;
+const defaultRustcMemoryMaximumPages = 65536;
 
 const wasmRustcRoot =
 	process.env.WASM_RUST_RUSTC_ROOT || path.join(defaultRustcCacheRoot, 'dist-emit-ir');
@@ -40,7 +43,7 @@ const llvmWasmRoot = process.env.WASM_RUST_LLVM_WASM_ROOT || path.join(cacheRoot
 const configuredWasiSdkRoot =
 	process.env.WASM_RUST_WASI_SDK_ROOT || process.env.WASI_SDK_PATH || '';
 const configuredTargetTriples = parseTargetTripleList(
-	process.env.WASM_RUST_RUNTIME_TARGET_TRIPLES || 'wasm32-wasip1,wasm32-wasip2,wasm32-wasip3',
+	process.env.WASM_RUST_RUNTIME_TARGET_TRIPLES || defaultRuntimeTargetTriples.join(','),
 	'WASM_RUST_RUNTIME_TARGET_TRIPLES'
 );
 const configuredPrecompressionScopes = parseRuntimePrecompressionScopes(
@@ -61,9 +64,11 @@ const bitcodeFileName =
 	process.env.WASM_RUST_BITCODE_FILE_NAME ||
 	'main.main.1ca70c240d7de168-cgu.0.rcgu.no-opt.bc';
 const rustcMemoryInitialPages = Number(
-	process.env.WASM_RUST_RUSTC_MEMORY_INITIAL_PAGES || '16384'
+	process.env.WASM_RUST_RUSTC_MEMORY_INITIAL_PAGES || String(defaultRustcMemoryInitialPages)
 );
-const rustcMemoryMaximumPages = Number(process.env.WASM_RUST_RUSTC_MEMORY_MAXIMUM_PAGES || '65536');
+const rustcMemoryMaximumPages = Number(
+	process.env.WASM_RUST_RUSTC_MEMORY_MAXIMUM_PAGES || String(defaultRustcMemoryMaximumPages)
+);
 const runtimeVersion =
 	process.env.WASM_RUST_RUNTIME_VERSION || 'rust-1.79.0-dev-browser-split-v3';
 const isDirectExecution = process.argv[1]
@@ -1208,6 +1213,9 @@ if (isDirectExecution) {
 }
 
 export {
+	defaultRuntimeTargetTriples,
+	defaultRustcMemoryInitialPages,
+	defaultRustcMemoryMaximumPages,
 	distRoot,
 	isReusablePrebuiltRuntimeBundle,
 	llvmWasmRoot,

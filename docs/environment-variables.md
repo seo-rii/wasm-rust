@@ -40,8 +40,10 @@ These are the main inputs for `pnpm build` and `pnpm run prepare:runtime`.
   - mirrored `.no-opt.bc` filename expected from `rustc.wasm`
 - `WASM_RUST_RUSTC_MEMORY_INITIAL_PAGES`
   - packaged shared memory initial pages for `rustc.wasm`
+  - default: `16384`
 - `WASM_RUST_RUSTC_MEMORY_MAXIMUM_PAGES`
   - packaged shared memory maximum pages for `rustc.wasm`
+  - default: `65536`
 - `WASM_RUST_HOST_TRIPLE`
   - manifest host triple
 - `WASM_RUST_SAMPLE_PROGRAM`
@@ -67,6 +69,10 @@ These control the repo-owned Chromium validation path.
   - end-to-end browser probe timeout
 - `WASM_RUST_CHROMIUM_EXECUTABLE`
   - explicit Chromium/Chrome binary path for local probes
+- `WASM_RUST_ALLOW_PREBUILT_RUNTIME_FALLBACK`
+  - disabled by default
+  - when set to `1`, `prepare-runtime.mjs` may reuse an already-built `dist/runtime` bundle if all
+    manifest-referenced assets are present
 
 ## wasip3 bootstrap and source patching
 
