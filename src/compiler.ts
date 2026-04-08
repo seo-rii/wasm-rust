@@ -216,7 +216,7 @@ export async function compileRust(
 			versionedModuleBaseUrl,
 			versionedRuntimeBaseUrl
 		} = await loadBundledRuntimeContext(dependencies.loadManifest, request.targetTriple);
-		const compileTimeoutMs = request.prepare
+		const compileTimeoutMs = request.extendedTimeout || request.prepare
 			? Math.max(manifest.compiler.compileTimeoutMs, 120_000)
 			: manifest.compiler.compileTimeoutMs;
 		emitCompileProgress('manifest', 1, {

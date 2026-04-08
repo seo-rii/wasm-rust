@@ -111,6 +111,52 @@ export interface NormalizedRuntimeManifest {
 
 export type RuntimeManifest = RuntimeManifestV1 | RuntimeManifestV2 | RuntimeManifestV3;
 
+export class RuntimeManifestLoadError extends Error {
+	readonly manifestUrl: string;
+	readonly status?: number;
+	readonly statusText?: string;
+	readonly code?: string;
+
+	constructor(
+		manifestUrl: string,
+		options: {
+			status?: number;
+			statusText?: string;
+			code?: string;
+		} = {}
+	) {
+		const detail =
+			options.status !== undefined
+				? ` (HTTP ${options.status}${options.statusText ? ` ${options.statusText}` : ''})`
+				: options.code
+					? ` (${options.code})`
+					: '';
+		super(`failed to load wasm-rust runtime manifest from ${manifestUrl}${detail}`);
+		this.name = 'RuntimeManifestLoadError';
+		this.manifestUrl = manifestUrl;
+		if (options.status !== undefined) {
+			this.status = options.status;
+		}
+		if (options.statusText) {
+			this.statusText = options.statusText;
+		}
+		if (options.code) {
+			this.code = options.code;
+		}
+	}
+}
+
+export function isMissingRuntimeManifestError(error: unknown) {
+	if (!error || typeof error !== 'object') {
+		return false;
+	}
+	const candidate = error as {
+		status?: number;
+		code?: string;
+	};
+	return candidate.status === 404 || candidate.code === 'ENOENT';
+}
+
 function isNormalizedRuntimeManifest(
 	value: RuntimeManifest | NormalizedRuntimeManifest
 ): value is NormalizedRuntimeManifest {
@@ -562,7 +608,10 @@ export async function loadRuntimeManifest(
 ): Promise<RuntimeManifest> {
 	const response = await fetchImpl(manifestUrl.toString());
 	if (!response.ok) {
-		throw new Error(`failed to load wasm-rust runtime manifest from ${manifestUrl}`);
+		throw new RuntimeManifestLoadError(manifestUrl.toString(), {
+			status: response.status,
+			statusText: response.statusText
+		});
 	}
 	return parseRuntimeManifest(await response.json());
 }

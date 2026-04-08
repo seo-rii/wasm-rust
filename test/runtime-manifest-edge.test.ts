@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadBundledRuntimeContext } from '../src/compiler-runtime.js';
 import {
 	loadRuntimeManifest,
 	normalizeRuntimeManifest,
@@ -124,10 +125,55 @@ describe('runtime manifest edge cases', () => {
 	it('fails when runtime-manifest fetch returns a non-ok response', async () => {
 		await expect(
 			loadRuntimeManifest('https://example.com/runtime-manifest.json', async () => ({
-				ok: false
+				ok: false,
+				status: 500,
+				statusText: 'Internal Server Error'
+			}) as Response)
+		).rejects.toMatchObject({
+			manifestUrl: 'https://example.com/runtime-manifest.json',
+			status: 500
+		});
+		await expect(
+			loadRuntimeManifest('https://example.com/runtime-manifest.json', async () => ({
+				ok: false,
+				status: 500,
+				statusText: 'Internal Server Error'
 			}) as Response)
 		).rejects.toThrow(
-			'failed to load wasm-rust runtime manifest from https://example.com/runtime-manifest.json'
+			'failed to load wasm-rust runtime manifest from https://example.com/runtime-manifest.json (HTTP 500 Internal Server Error)'
 		);
+	});
+
+	it('falls back from v3 to an older bundled manifest only when the newer manifest is missing', async () => {
+		const requestedUrls: string[] = [];
+		const loaded = await loadBundledRuntimeContext(async (manifestUrl) => {
+			const url = manifestUrl.toString();
+			requestedUrls.push(url);
+			if (url.endsWith('runtime-manifest.v3.json')) {
+				throw Object.assign(new Error('missing v3 manifest'), { status: 404 });
+			}
+			if (url.endsWith('runtime-manifest.v2.json')) {
+				return createRuntimeManifestV2();
+			}
+			throw new Error(`unexpected manifest request: ${url}`);
+		});
+
+		expect(requestedUrls).toEqual([
+			expect.stringContaining('runtime-manifest.v3.json'),
+			expect.stringContaining('runtime-manifest.v2.json')
+		]);
+		expect(loaded.manifest.manifestVersion).toBe(2);
+		expect(loaded.targetConfig.targetTriple).toBe('wasm32-wasip1');
+	});
+
+	it('does not hide a broken v3 manifest behind legacy fallback loading', async () => {
+		await expect(
+			loadBundledRuntimeContext(async (manifestUrl) => {
+				if (manifestUrl.toString().endsWith('runtime-manifest.v3.json')) {
+					throw new Error('broken v3 manifest');
+				}
+				return createRuntimeManifestV2();
+			})
+		).rejects.toThrow('broken v3 manifest');
 	});
 });

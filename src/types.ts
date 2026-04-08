@@ -41,12 +41,25 @@ export interface BrowserRustCompileProgress {
 
 export interface BrowserRustCompileRequest {
 	code: string;
+	/**
+	 * Reserved for a future multi-channel compiler surface. Passing a value is currently rejected.
+	 */
 	channel?: string;
+	/**
+	 * Reserved for a future compile-mode surface. Passing a value is currently rejected.
+	 */
 	mode?: string;
 	edition?: string;
 	crateType?: string;
 	targetTriple?: SupportedTargetTriple;
 	log?: boolean;
+	/**
+	 * Extends the compile timeout floor to 120s for slow browser-hosted rustc startups.
+	 */
+	extendedTimeout?: boolean;
+	/**
+	 * @deprecated Use `extendedTimeout` instead. This remains as a compatibility alias.
+	 */
 	prepare?: boolean;
 	onProgress?: (progress: BrowserRustCompileProgress) => void;
 }

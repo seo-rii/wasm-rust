@@ -49,6 +49,13 @@ const artifact: NonNullable<BrowserRustCompilerResult['artifact']> = {
 	format: 'component'
 };
 
+const compiler = await createRustCompiler();
+await compiler.compile({
+	code: 'fn main() {}',
+	extendedTimeout: true,
+	prepare: true
+});
+
 await executeBrowserRustArtifact(artifact, {
 	stdin: () => null
 });

@@ -35,6 +35,39 @@ describe('wasm-rust compiler edge cases', () => {
 		expect(createWorker).not.toHaveBeenCalled();
 	});
 
+	it('rejects reserved channel and mode fields before doing any runtime work', async () => {
+		const loadManifest = vi.fn(async () => createRuntimeManifest());
+		const createWorker = vi.fn(() => new FakeWorker());
+
+		const channelResult = await compileRust(
+			{
+				code: 'fn main() { println!("hi"); }',
+				channel: 'stable'
+			},
+			{
+				loadManifest,
+				createWorker
+			}
+		);
+		const modeResult = await compileRust(
+			{
+				code: 'fn main() { println!("hi"); }',
+				mode: 'debug'
+			},
+			{
+				loadManifest,
+				createWorker
+			}
+		);
+
+		expect(channelResult.success).toBe(false);
+		expect(channelResult.stderr).toContain('channel selection is not supported yet');
+		expect(modeResult.success).toBe(false);
+		expect(modeResult.stderr).toContain('mode selection is not supported yet');
+		expect(loadManifest).not.toHaveBeenCalled();
+		expect(createWorker).not.toHaveBeenCalled();
+	});
+
 	it('fails fast when SharedArrayBuffer worker prerequisites are unavailable', async () => {
 		const originalSharedArrayBuffer = globalThis.SharedArrayBuffer;
 		vi.stubGlobal('SharedArrayBuffer', undefined);
@@ -77,6 +110,40 @@ describe('wasm-rust compiler edge cases', () => {
 		expect(result.success).toBe(false);
 		expect(result.stderr).toContain('llvm-wasm link failed');
 		expect(result.stderr).toContain('lld failed to produce main.wasm');
+	});
+
+	it('treats extendedTimeout and the legacy prepare alias as a 120s timeout floor', async () => {
+		for (const requestFlags of [{ extendedTimeout: true }, { prepare: true }] as const) {
+			const result = await compileRust(
+				{
+					code: 'fn main() { println!("hi"); }',
+					edition: '2024',
+					crateType: 'bin',
+					log: true,
+					...requestFlags
+				},
+				{
+					loadManifest: async () =>
+						createRuntimeManifest({
+							compileTimeoutMs: 5_000
+						}),
+					createWorker: () =>
+						new FakeWorker((_, worker) => {
+							worker.emitMessage({
+								type: 'error',
+								message: 'permanent compiler failure'
+							});
+						}),
+					sleep: async () => {
+						await Promise.resolve();
+					}
+				}
+			);
+
+			expect(result.logs).toEqual(
+				expect.arrayContaining([expect.stringContaining('timeout=120000ms')])
+			);
+		}
 	});
 
 	it('defaults to wasm32-wasip1 when compiling against a v2 runtime manifest', async () => {

@@ -4,6 +4,7 @@ import WASI from '@bjorn3/browser_wasi_shim/dist/wasi.js';
 import * as wasi from '@bjorn3/browser_wasi_shim/dist/wasi_defs.js';
 
 import { resolveVersionedAssetUrl } from './asset-url.js';
+import { BufferedExecutionInput, toStandaloneBytes } from './browser-stdin.js';
 import {
 	createPreview2ImportObject,
 	transpilePreview2Component
@@ -22,18 +23,6 @@ export interface BrowserExecutionOptions {
 	stdin?: () => string | Uint8Array | ArrayBuffer | null;
 	stdout?: (chunk: string) => void;
 	stderr?: (chunk: string) => void;
-}
-
-function toStandaloneBytes(value: Uint8Array | ArrayBuffer) {
-	const source = value instanceof Uint8Array ? value : new Uint8Array(value);
-	return new Uint8Array(source);
-}
-
-function toTextBytes(value: string | Uint8Array | ArrayBuffer) {
-	if (typeof value === 'string') {
-		return new TextEncoder().encode(value);
-	}
-	return toStandaloneBytes(value);
 }
 
 class CaptureFd extends Fd {
@@ -86,33 +75,6 @@ class CaptureFd extends Fd {
 			this.output?.(trailing);
 		}
 		return this.chunks.join('');
-	}
-}
-
-class BufferedExecutionInput {
-	private currentChunk = new Uint8Array(0);
-	private currentOffset = 0;
-	private readonly readInput: BrowserExecutionOptions['stdin'];
-
-	constructor(readInput: BrowserExecutionOptions['stdin']) {
-		this.readInput = readInput;
-	}
-
-	read(size: number) {
-		while (this.currentOffset >= this.currentChunk.length) {
-			const nextChunk = this.readInput?.();
-			if (nextChunk == null) {
-				return new Uint8Array(0);
-			}
-			this.currentChunk = toTextBytes(nextChunk);
-			this.currentOffset = 0;
-			if (this.currentChunk.byteLength === 0) {
-				continue;
-			}
-		}
-		const data = this.currentChunk.slice(this.currentOffset, this.currentOffset + size);
-		this.currentOffset += data.byteLength;
-		return data;
 	}
 }
 

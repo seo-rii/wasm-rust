@@ -1,5 +1,6 @@
 import { resolveVersionedAssetUrl } from './asset-url.js';
 import {
+	isMissingRuntimeManifestError,
 	loadRuntimeManifest,
 	normalizeRuntimeManifest,
 	resolveTargetManifest
@@ -12,20 +13,28 @@ export async function loadBundledRuntimeContext(
 ) {
 	const runtimeBaseUrl = resolveVersionedAssetUrl(import.meta.url, './runtime/');
 	let loadedManifest;
-	try {
-		loadedManifest = await loadManifest(
-			resolveVersionedAssetUrl(runtimeBaseUrl, 'runtime-manifest.v3.json')
-		);
-	} catch {
+	let lastMissingManifestError: unknown = null;
+	for (const manifestFileName of [
+		'runtime-manifest.v3.json',
+		'runtime-manifest.v2.json',
+		'runtime-manifest.json'
+	]) {
 		try {
 			loadedManifest = await loadManifest(
-				resolveVersionedAssetUrl(runtimeBaseUrl, 'runtime-manifest.v2.json')
+				resolveVersionedAssetUrl(runtimeBaseUrl, manifestFileName)
 			);
-		} catch {
-			loadedManifest = await loadManifest(
-				resolveVersionedAssetUrl(runtimeBaseUrl, 'runtime-manifest.json')
-			);
+			break;
+		} catch (error) {
+			if (!isMissingRuntimeManifestError(error)) {
+				throw error;
+			}
+			lastMissingManifestError = error;
 		}
+	}
+	if (!loadedManifest) {
+		throw lastMissingManifestError instanceof Error
+			? lastMissingManifestError
+			: new Error('failed to load a bundled wasm-rust runtime manifest');
 	}
 	const manifest = normalizeRuntimeManifest(loadedManifest);
 	const targetConfig = resolveTargetManifest(manifest, targetTriple);
