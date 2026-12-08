@@ -1,0 +1,12 @@
+# Toolchain notice sources
+
+| Directory | Source of the notices |
+| --- | --- |
+| [rust](./rust/) | The Rust compiler and standard library notices from the April 12, 2024 nightly. The three files also match the copies accompanying the historical browser compiler used in early experiments. [Rust source](https://github.com/rust-lang/rust/tree/a07f3eb43acc5df851e15176c7081a900a30a4d7) · [Browser compiler distribution](https://github.com/bjorn3/wasm-rustc/tree/9de4a793c9e4930084944985263a3d6f378f85fb/share/doc/rustc) |
+| [llvm](./llvm/) | LLVM and LLD 16.0.4, including the LLVM exceptions and notices for LLVM Support's regular expressions, BLAKE3, Unicode conversions, xxHash, and MD5. [LLVM source](https://github.com/llvm/llvm-project/tree/ae42196bc493ffe877a7e3dff8be32035dea4d07) |
+| [emscripten](./emscripten/) | Emscripten 3.1.40, including the Node.js notice in its license, musl, and the C++ and compiler runtime library licenses. [Emscripten source](https://github.com/emscripten-core/emscripten/tree/5c27e79dd0a9c4e27ef2326841698cdd4f6b5784) |
+| [wasi-sdk](./wasi-sdk/) | WASI SDK 20 and its pinned wasi-libc and LLVM sources. These include allocator, CloudABI libc, musl, compiler runtime, and C++ library notices. [SDK sources and pins](https://github.com/WebAssembly/wasi-sdk/tree/935fe1acd2fcd7ea4aed2d5ee4527482862b6344/src) · [wasi-libc](https://github.com/WebAssembly/wasi-libc/tree/1dfe5c302d1c5ab621f7abf04620fae92700fd22) · [LLVM libraries](https://github.com/llvm/llvm-project/tree/08d094a0e457360ad8b94b017d2dc277e697ca76) |
+
+The five LLVM files shipped in wasm-rust v0.1.0 (`llc.js`, `llc.wasm`, `lld.js`, `lld.wasm`, and `lld.data`) match the Git blobs in soedirgo/llvm-wasm at commit `31a700e`. Its build instructions specify LLVM 16.0.4, Emscripten 3.1.40, and WASI SDK 20 libraries in the linker's data file. [wasm-rust v0.1.0](https://github.com/seo-rii/wasm-rust/releases/tag/v0.1.0) · [LLVM browser build](https://github.com/soedirgo/llvm-wasm/blob/31a700ea5b38a094e0ccc6743510271975ccae86/README.md#L57-L99)
+
+The project also accepts separately supplied Rust compilers, target sysroots, and WASI SDKs. The exact revision and full list of linked dependencies of the original custom Rust compiler are unverified. Include the notices accompanying the compiler, libraries, and target SDK used in each build. [Rust compiler build history](https://github.com/seo-rii/wasm-rust/blob/9e4aa4b780715d642a94f8bb4d1a6c15149fcf3e/docs/real-rustc-history.md#L76-L145)

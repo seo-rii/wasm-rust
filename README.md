@@ -9,6 +9,13 @@ preview2-style component artifact (`wasm32-wasip2` and transitional `wasm32-wasi
 experimental `wasm32-wasip3` pipeline is also available when the custom Rust toolchain is rebuilt
 with the upstream-required `libc` patch.
 
+## License
+
+The [MIT license](./LICENSE) applies to this project's original source code, build scripts, and
+documentation. The Rust compiler and standard library, LLVM tools, WASI libraries, and vendored
+JavaScript packages retain their respective licenses. See [Third-party notices](./THIRD_PARTY_NOTICES.md)
+for the components included in browser distributions.
+
 ## Status
 
 - Browser compile and run works in Chromium.
