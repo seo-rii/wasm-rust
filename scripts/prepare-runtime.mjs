@@ -5,6 +5,7 @@ import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
+import { copyDistributionLicenses } from './copy-distribution-licenses.mjs';
 import { writeRuntimePack } from './runtime-pack.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -438,6 +439,9 @@ async function copyBrowserVendorAssets() {
 			next = replaceQuotedSpecifier(next, rule.specifier, toImportPath(filePath, rule.targetPath));
 		}
 		if (next !== current) {
+			if (filePath.startsWith(vendorRoot + path.sep)) {
+				next = '/* Modified by the wasm-rust project to use bundled dependency paths. */\n' + next;
+			}
 			await fs.writeFile(filePath, next);
 		}
 	}
@@ -1027,6 +1031,7 @@ async function buildRuntimePackReference({
 }
 
 async function main() {
+	await copyDistributionLicenses();
 	await copyBrowserVendorAssets();
 	const foundationalRuntimeInputs = [
 		path.join(wasmRustcRoot, 'bin', 'rustc.wasm'),

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -262,7 +263,72 @@ describe('prepare-runtime defaults', () => {
 	});
 });
 
+async function expectDistributionLicenses(bundleRoot: string) {
+	const licensePaths = [
+		path.join(projectRoot, 'LICENSE'),
+		path.join(projectRoot, 'THIRD_PARTY_NOTICES.md'),
+		...(await listFiles(path.join(projectRoot, 'licenses')))
+	];
+	for (const source of licensePaths) {
+		const bundled = path.join(bundleRoot, path.relative(projectRoot, source));
+		const contents = await fs.readFile(bundled);
+		expect(contents.equals(await fs.readFile(source)), bundled).toBe(true);
+	}
+}
+
+describe('release packaging', () => {
+	it('ships current license files when packing an existing dist', async () => {
+		const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'wasm-rust-license-pack-'));
+		try {
+			const scripts = path.join(tempRoot, 'scripts');
+			await fs.mkdir(scripts);
+			for (const name of ['upload-github-asset.sh', 'copy-distribution-licenses.mjs']) {
+				await fs.copyFile(path.join(projectRoot, 'scripts', name), path.join(scripts, name));
+			}
+			for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses']) {
+				await fs.cp(path.join(projectRoot, name), path.join(tempRoot, name), { recursive: true });
+			}
+			const fixtureDist = path.join(tempRoot, 'dist');
+			await fs.mkdir(path.join(fixtureDist, 'licenses'), { recursive: true });
+			await fs.writeFile(path.join(fixtureDist, 'THIRD_PARTY_NOTICES.md'), 'obsolete notices');
+			await fs.writeFile(path.join(fixtureDist, 'licenses', 'extra.txt'), 'local toolchain notice');
+
+			await fs.writeFile(path.join(scripts, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+			const archive = path.join(tempRoot, 'bundle.tgz');
+			execFileSync(
+				'bash',
+				[path.join(scripts, 'upload-github-asset.sh'), '--tag', 'test',
+					'--repo', 'example/wasm-rust', '--pack-dist', archive],
+				{ env: { ...process.env, PATH: scripts + path.delimiter + process.env.PATH } }
+			);
+			const extracted = path.join(tempRoot, 'extracted');
+			await fs.mkdir(extracted);
+			execFileSync('tar', ['-xzf', archive, '-C', extracted]);
+			const packedDist = path.join(extracted, 'dist');
+			await expectDistributionLicenses(packedDist);
+			expect(await fs.readFile(path.join(packedDist, 'licenses', 'extra.txt'), 'utf8')).toBe(
+				'local toolchain notice'
+			);
+		} finally {
+			await fs.rm(tempRoot, { recursive: true, force: true });
+		}
+	});
+});
+
 builtBrowserBundle('built browser bundle', () => {
+	it('includes the project license and the third-party notices', async () => {
+		await expectDistributionLicenses(distRoot);
+	});
+
+	it('marks rewritten vendored modules with the modification notice', async () => {
+		const notice = 'Modified by the wasm-rust project to use bundled dependency paths';
+		for (const filename of ['js-component-bindgen-component.js', 'wasm-tools.js']) {
+			expect(await fs.readFile(path.join(distRoot, 'vendor', 'jco', 'obj', filename), 'utf8'))
+				.toContain(notice);
+		}
+		expect(await fs.readFile(path.join(distRoot, 'compiler-worker.js'), 'utf8')).not.toContain(notice);
+	});
+
 	it('derives runtime build paths from the current checkout instead of a machine-local absolute path', () => {
 		expect(prepareRuntimeProjectRoot).toBe(projectRoot);
 		expect(prepareRuntimeDistRoot).toBe(distRoot);

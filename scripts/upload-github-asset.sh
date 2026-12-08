@@ -188,6 +188,8 @@ if [[ -n "$pack_dist" ]]; then
         exit 1
     fi
 
+    require_command node
+    node "$SCRIPT_DIR/copy-distribution-licenses.mjs"
     echo "Packing dist/ -> $pack_dist"
     tar -C "$REPO_ROOT" -czf "$pack_dist" dist
     assets+=("$pack_dist")
